@@ -44,10 +44,14 @@ interface AppShellProps {
   breadcrumbs?: { label: string; href?: string }[];
 }
 
+// Persist session user across client-side page transitions so the sidebar never flickers
+let cachedUser: CurrentUser | null = null;
+let cachedPendingLeaves = 0;
+
 export default function AppShell({ children, breadcrumbs = [] }: AppShellProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const [user, setUser] = useState<CurrentUser | null>(null);
+  const [user, setUser] = useState<CurrentUser | null>(cachedUser);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [hrMenuOpen, setHrMenuOpen] = useState(
     pathname.startsWith("/hr-accounts") || pathname.startsWith("/roles")
@@ -55,7 +59,7 @@ export default function AppShell({ children, breadcrumbs = [] }: AppShellProps) 
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<CurrentUser[]>([]);
   const [showSearchDropdown, setShowSearchDropdown] = useState(false);
-  const [pendingLeavesCount, setPendingLeavesCount] = useState(0);
+  const [pendingLeavesCount, setPendingLeavesCount] = useState(cachedPendingLeaves);
   const [showUserMenu, setShowUserMenu] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
@@ -63,14 +67,23 @@ export default function AppShell({ children, breadcrumbs = [] }: AppShellProps) 
     fetch("/api/auth/me")
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
-        if (data?.user) setUser(data.user);
+        if (data?.user) {
+          cachedUser = data.user;
+          setUser(data.user);
+        } else {
+          cachedUser = null;
+          setUser(null);
+        }
       })
       .catch(() => {});
 
     fetch("/api/leaves?status=Pending")
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
-        if (data?.leaves) setPendingLeavesCount(data.leaves.length);
+        if (data?.leaves) {
+          cachedPendingLeaves = data.leaves.length;
+          setPendingLeavesCount(data.leaves.length);
+        }
       })
       .catch(() => {});
   }, []);
@@ -103,6 +116,8 @@ export default function AppShell({ children, breadcrumbs = [] }: AppShellProps) 
   }, [searchQuery]);
 
   const handleLogout = async () => {
+    cachedUser = null;
+    cachedPendingLeaves = 0;
     await fetch("/api/auth/logout", { method: "POST" });
     router.push("/login");
   };
@@ -147,10 +162,21 @@ export default function AppShell({ children, breadcrumbs = [] }: AppShellProps) 
         </div>
 
         <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
-          <Link href="/dashboard" className={navItemClass(pathname === "/dashboard")}>
-            <LayoutDashboard className="w-4 h-4" />
-            <span>Dashboard</span>
-          </Link>
+          {!user ? (
+            <div className="space-y-2 px-1 py-2">
+              {Array.from({ length: 6 }).map((_, i) => (
+                <div
+                  key={i}
+                  className="h-9 rounded-lg bg-white/10 animate-pulse"
+                />
+              ))}
+            </div>
+          ) : (
+            <>
+              <Link href="/dashboard" className={navItemClass(pathname === "/dashboard")}>
+                <LayoutDashboard className="w-4 h-4" />
+                <span>Dashboard</span>
+              </Link>
 
           {isHr && (
             <div>
@@ -266,6 +292,8 @@ export default function AppShell({ children, breadcrumbs = [] }: AppShellProps) 
             <KeyRound className="w-4 h-4" />
             <span>Password</span>
           </Link>
+            </>
+          )}
         </nav>
       </aside>
 
