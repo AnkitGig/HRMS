@@ -1,6 +1,7 @@
 import nodemailer from "nodemailer";
 
-const isSmtpConfigured = Boolean(process.env.SMTP_USER && process.env.SMTP_PASS);
+const smtpPass = process.env.SMTP_PASS || process.env.SMTP_PASSWORD;
+const isSmtpConfigured = Boolean(process.env.SMTP_USER && smtpPass);
 
 const transporter = isSmtpConfigured
   ? nodemailer.createTransport({
@@ -9,7 +10,7 @@ const transporter = isSmtpConfigured
       secure: process.env.SMTP_SECURE === "true",
       auth: {
         user: process.env.SMTP_USER,
-        pass: process.env.SMTP_PASS,
+        pass: smtpPass,
       },
     })
   : null;

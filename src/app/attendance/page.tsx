@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import AppShell from "@/components/AppShell";
-import { CalendarCheck, LogIn, LogOut } from "lucide-react";
+import AppShell, { CurrentUser } from "@/components/AppShell";
+import { CalendarCheck, LogIn, LogOut, Clock4, X } from "lucide-react";
 
 interface AttendanceRecord {
   _id: string;
@@ -16,22 +16,76 @@ interface AttendanceRecord {
   status: string;
 }
 
+interface CorrectionRequest {
+  _id: string;
+  employeeId: string;
+  employeeName: string;
+  department: string;
+  date: string;
+  requestedCheckIn: string;
+  requestedCheckOut: string;
+  reason: string;
+  status: "Pending" | "Approved" | "Rejected";
+  reviewedBy?: string;
+}
+
+function getDateBounds() {
+  const today = new Date();
+  const maxDate = today.toISOString().slice(0, 10);
+  const min = new Date(today);
+  min.setUTCDate(min.getUTCDate() - 7);
+  const minDate = min.toISOString().slice(0, 10);
+  return { minDate, maxDate };
+}
+
 export default function AttendancePage() {
+  const [user, setUser] = useState<CurrentUser | null>(null);
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
+  const [corrections, setCorrections] = useState<CorrectionRequest[]>([]);
   const [dateFilter, setDateFilter] = useState("");
+  const [activeTab, setActiveTab] = useState<"logs" | "corrections">("logs");
   const [toast, setToast] = useState("");
 
-  const loadAttendance = async () => {
-    const url = dateFilter ? `/api/attendance?date=${dateFilter}` : "/api/attendance";
-    const res = await fetch(url);
-    if (res.ok) {
-      const data = await res.json();
+  const { minDate, maxDate } = getDateBounds();
+  const [showModal, setShowModal] = useState(false);
+  const [formDate, setFormDate] = useState(maxDate);
+  const [formCheckIn, setFormCheckIn] = useState("09:30");
+  const [formCheckOut, setFormCheckOut] = useState("18:30");
+  const [formReason, setFormReason] = useState("");
+  const [formError, setFormError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  const isHr = user?.role === "Admin" || user?.role === "HR";
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(""), 3000);
+  };
+
+  const loadData = async () => {
+    const attUrl = dateFilter ? `/api/attendance?date=${dateFilter}` : "/api/attendance";
+    const [meRes, attRes, corrRes] = await Promise.all([
+      fetch("/api/auth/me"),
+      fetch(attUrl),
+      fetch("/api/attendance/corrections"),
+    ]);
+
+    if (meRes.ok) {
+      const meData = await meRes.json();
+      setUser(meData.user);
+    }
+    if (attRes.ok) {
+      const data = await attRes.json();
       setRecords(data.records || []);
+    }
+    if (corrRes.ok) {
+      const data = await corrRes.json();
+      setCorrections(data.corrections || []);
     }
   };
 
   useEffect(() => {
-    loadAttendance();
+    loadData();
   }, [dateFilter]);
 
   const markAction = async (action: "check-in" | "check-out") => {
@@ -41,11 +95,62 @@ export default function AttendancePage() {
       body: JSON.stringify({ action }),
     });
     if (res.ok) {
-      setToast(action === "check-in" ? "Checked in!" : "Checked out!");
-      setTimeout(() => setToast(""), 3000);
-      loadAttendance();
+      showToast(action === "check-in" ? "Checked in!" : "Checked out!");
+      loadData();
     }
   };
+
+  const openCorrectionModal = (row?: AttendanceRecord) => {
+    setFormError("");
+    setFormDate(row?.date || maxDate);
+    setFormCheckIn(row?.checkIn || "09:30");
+    setFormCheckOut(row?.checkOut || "18:30");
+    setFormReason("");
+    setShowModal(true);
+  };
+
+  const handleSubmitCorrection = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError("");
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/attendance/corrections", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          date: formDate,
+          requestedCheckIn: formCheckIn,
+          requestedCheckOut: formCheckOut,
+          reason: formReason,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setFormError(data.error || "Failed to submit correction request");
+        return;
+      }
+      setShowModal(false);
+      setActiveTab("corrections");
+      showToast("Attendance correction request submitted!");
+      loadData();
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleReviewCorrection = async (id: string, status: "Approved" | "Rejected") => {
+    const res = await fetch(`/api/attendance/corrections/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status }),
+    });
+    if (res.ok) {
+      showToast(`Correction request ${status.toLowerCase()}!`);
+      loadData();
+    }
+  };
+
+  const pendingCount = corrections.filter((c) => c.status === "Pending").length;
 
   return (
     <AppShell breadcrumbs={[{ label: "Attendance" }]}>
@@ -62,75 +167,324 @@ export default function AttendancePage() {
           </div>
           <div>
             <h1 className="text-xl font-bold text-slate-900">Attendance</h1>
-            <p className="text-xs text-slate-500">Daily check-in/out logs and shift tracking</p>
+            <p className="text-xs text-slate-500">
+              Daily check-in/out logs and 7-day attendance re-correction
+            </p>
           </div>
         </div>
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
           <input
             type="date"
             value={dateFilter}
             onChange={(e) => setDateFilter(e.target.value)}
             className="px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm"
           />
-          <button
-            onClick={() => markAction("check-in")}
-            className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-semibold flex items-center gap-1.5"
-          >
-            <LogIn className="w-4 h-4" />
-            Check In
-          </button>
-          <button
-            onClick={() => markAction("check-out")}
-            className="px-3.5 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-sm font-semibold flex items-center gap-1.5"
-          >
-            <LogOut className="w-4 h-4" />
-            Check Out
-          </button>
+          {user && !isHr && (
+            <>
+              <button
+                onClick={() => openCorrectionModal()}
+                className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold flex items-center gap-1.5"
+              >
+                <Clock4 className="w-4 h-4" />
+                Request Correction
+              </button>
+              <button
+                onClick={() => markAction("check-in")}
+                className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-semibold flex items-center gap-1.5"
+              >
+                <LogIn className="w-4 h-4" />
+                Check In
+              </button>
+              <button
+                onClick={() => markAction("check-out")}
+                className="px-3.5 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-sm font-semibold flex items-center gap-1.5"
+              >
+                <LogOut className="w-4 h-4" />
+                Check Out
+              </button>
+            </>
+          )}
         </div>
       </div>
 
-      <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-xs">
-        <table className="w-full text-sm text-left">
-          <thead className="bg-slate-50 text-xs font-semibold text-slate-500 border-b border-slate-200">
-            <tr>
-              <th className="py-3 px-4">Employee ID</th>
-              <th className="py-3 px-4">Name</th>
-              <th className="py-3 px-4">Department</th>
-              <th className="py-3 px-4">Date</th>
-              <th className="py-3 px-4">Check In</th>
-              <th className="py-3 px-4">Check Out</th>
-              <th className="py-3 px-4">Work Hours</th>
-              <th className="py-3 px-4">Status</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {records.length === 0 ? (
+      {/* Tabs */}
+      <div className="flex items-center gap-2 mb-4">
+        <button
+          onClick={() => setActiveTab("logs")}
+          className={`px-4 py-2 rounded-lg text-sm font-semibold border transition-colors ${
+            activeTab === "logs"
+              ? "bg-[#0B2A55] text-white border-[#0B2A55]"
+              : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+          }`}
+        >
+          Attendance Logs
+        </button>
+        <button
+          onClick={() => setActiveTab("corrections")}
+          className={`px-4 py-2 rounded-lg text-sm font-semibold border transition-colors flex items-center gap-2 ${
+            activeTab === "corrections"
+              ? "bg-[#0B2A55] text-white border-[#0B2A55]"
+              : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+          }`}
+        >
+          <span>Correction Requests</span>
+          {pendingCount > 0 && (
+            <span className="px-2 py-0.5 rounded-full text-xs bg-amber-500 text-white">
+              {pendingCount}
+            </span>
+          )}
+        </button>
+      </div>
+
+      {activeTab === "logs" ? (
+        <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-xs">
+          <table className="w-full text-sm text-left">
+            <thead className="bg-slate-50 text-xs font-semibold text-slate-500 border-b border-slate-200">
               <tr>
-                <td colSpan={8} className="py-10 text-center text-slate-400">
-                  No attendance records found.
-                </td>
+                <th className="py-3 px-4">Employee ID</th>
+                <th className="py-3 px-4">Name</th>
+                <th className="py-3 px-4">Department</th>
+                <th className="py-3 px-4">Date</th>
+                <th className="py-3 px-4">Check In</th>
+                <th className="py-3 px-4">Check Out</th>
+                <th className="py-3 px-4">Work Hours</th>
+                <th className="py-3 px-4">Status</th>
+                {user && !isHr && <th className="py-3 px-4 text-right">Action</th>}
               </tr>
-            ) : (
-              records.map((r) => (
-                <tr key={r._id} className="hover:bg-slate-50">
-                  <td className="py-3 px-4 font-semibold text-slate-700">{r.employeeId}</td>
-                  <td className="py-3 px-4 font-medium text-slate-800">{r.employeeName}</td>
-                  <td className="py-3 px-4 text-slate-600">{r.department}</td>
-                  <td className="py-3 px-4 text-slate-600">{r.date}</td>
-                  <td className="py-3 px-4 text-slate-700">{r.checkIn || "-"}</td>
-                  <td className="py-3 px-4 text-slate-700">{r.checkOut || "-"}</td>
-                  <td className="py-3 px-4 text-slate-700">{r.workHours} hrs</td>
-                  <td className="py-3 px-4">
-                    <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700">
-                      {r.status}
-                    </span>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {records.length === 0 ? (
+                <tr>
+                  <td colSpan={user && !isHr ? 9 : 8} className="py-10 text-center text-slate-400">
+                    No attendance records found.
                   </td>
                 </tr>
-              ))
+              ) : (
+                records.map((r) => {
+                  const canCorrect =
+                    user &&
+                    !isHr &&
+                    r.employeeId === user.employeeId &&
+                    r.date >= minDate &&
+                    r.date <= maxDate;
+                  return (
+                    <tr key={r._id} className="hover:bg-slate-50">
+                      <td className="py-3 px-4 font-semibold text-slate-700">
+                        {r.employeeId}
+                      </td>
+                      <td className="py-3 px-4 font-medium text-slate-800">
+                        {r.employeeName}
+                      </td>
+                      <td className="py-3 px-4 text-slate-600">{r.department}</td>
+                      <td className="py-3 px-4 text-slate-600">{r.date}</td>
+                      <td className="py-3 px-4 text-slate-700">{r.checkIn || "-"}</td>
+                      <td className="py-3 px-4 text-slate-700">{r.checkOut || "-"}</td>
+                      <td className="py-3 px-4 text-slate-700">{r.workHours} hrs</td>
+                      <td className="py-3 px-4">
+                        <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700">
+                          {r.status}
+                        </span>
+                      </td>
+                      {user && !isHr && (
+                        <td className="py-3 px-4 text-right">
+                          {canCorrect && (
+                            <button
+                              onClick={() => openCorrectionModal(r)}
+                              className="text-xs font-semibold text-blue-600 hover:text-blue-700"
+                            >
+                              Correct
+                            </button>
+                          )}
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-xs">
+          <table className="w-full text-sm text-left">
+            <thead className="bg-slate-50 text-xs font-semibold text-slate-500 border-b border-slate-200">
+              <tr>
+                <th className="py-3 px-4">Employee</th>
+                <th className="py-3 px-4">Date</th>
+                <th className="py-3 px-4">Requested Time</th>
+                <th className="py-3 px-4">Reason</th>
+                <th className="py-3 px-4">Status</th>
+                {isHr && <th className="py-3 px-4 text-right">Actions</th>}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {corrections.length === 0 ? (
+                <tr>
+                  <td colSpan={isHr ? 6 : 5} className="py-10 text-center text-slate-400">
+                    No attendance correction requests found.
+                  </td>
+                </tr>
+              ) : (
+                corrections.map((c) => (
+                  <tr key={c._id} className="hover:bg-slate-50">
+                    <td className="py-3 px-4">
+                      <div className="font-semibold text-slate-800">{c.employeeName}</div>
+                      <div className="text-xs text-slate-400">{c.employeeId}</div>
+                    </td>
+                    <td className="py-3 px-4 text-slate-700">{c.date}</td>
+                    <td className="py-3 px-4 text-slate-700">
+                      {c.requestedCheckIn} - {c.requestedCheckOut}
+                    </td>
+                    <td className="py-3 px-4 text-slate-600 max-w-xs">{c.reason}</td>
+                    <td className="py-3 px-4">
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                          c.status === "Approved"
+                            ? "bg-emerald-50 text-emerald-700"
+                            : c.status === "Rejected"
+                            ? "bg-red-50 text-red-700"
+                            : "bg-amber-50 text-amber-700"
+                        }`}
+                      >
+                        {c.status}
+                      </span>
+                    </td>
+                    {isHr && (
+                      <td className="py-3 px-4 text-right">
+                        {c.status === "Pending" ? (
+                          <div className="inline-flex items-center gap-2">
+                            <button
+                              onClick={() => handleReviewCorrection(c._id, "Approved")}
+                              className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-md text-xs font-medium"
+                            >
+                              Approve
+                            </button>
+                            <button
+                              onClick={() => handleReviewCorrection(c._id, "Rejected")}
+                              className="px-2.5 py-1 bg-red-600 hover:bg-red-700 text-white rounded-md text-xs font-medium"
+                            >
+                              Reject
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-slate-400">
+                            {c.reviewedBy ? `By ${c.reviewedBy}` : "-"}
+                          </span>
+                        )}
+                      </td>
+                    )}
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* Request Correction Modal */}
+      {showModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 w-full max-w-md p-6 shadow-xl">
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">
+                  Attendance Re-correction
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Available for the last 7 days ({minDate} to {maxDate})
+                </p>
+              </div>
+              <button
+                onClick={() => setShowModal(false)}
+                className="text-slate-400 hover:text-slate-600"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {formError && (
+              <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-medium">
+                {formError}
+              </div>
             )}
-          </tbody>
-        </table>
-      </div>
+
+            <form onSubmit={handleSubmitCorrection} className="space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">
+                  Attendance Date
+                </label>
+                <input
+                  type="date"
+                  min={minDate}
+                  max={maxDate}
+                  value={formDate}
+                  onChange={(e) => setFormDate(e.target.value)}
+                  required
+                  className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1">
+                    Check-In Time
+                  </label>
+                  <input
+                    type="time"
+                    value={formCheckIn}
+                    onChange={(e) => setFormCheckIn(e.target.value)}
+                    required
+                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1">
+                    Check-Out Time
+                  </label>
+                  <input
+                    type="time"
+                    value={formCheckOut}
+                    onChange={(e) => setFormCheckOut(e.target.value)}
+                    required
+                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">
+                  Reason
+                </label>
+                <textarea
+                  rows={3}
+                  value={formReason}
+                  onChange={(e) => setFormReason(e.target.value)}
+                  placeholder="e.g., Forgot to check out on time"
+                  required
+                  className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowModal(false)}
+                  className="px-4 py-2 border border-slate-200 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white rounded-lg text-sm font-semibold"
+                >
+                  {submitting ? "Submitting..." : "Submit Request"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </AppShell>
   );
 }

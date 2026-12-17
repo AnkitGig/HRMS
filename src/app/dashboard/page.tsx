@@ -51,20 +51,24 @@ export default function DashboardPage() {
   const [toast, setToast] = useState("");
 
   const loadDashboard = async () => {
+    let hrUser = false;
     const meRes = await fetch("/api/auth/me");
     if (meRes.ok) {
       const meData = await meRes.json();
       setUser(meData.user);
+      hrUser = meData.user?.role === "Admin" || meData.user?.role === "HR";
     }
 
     const [empRes, leaveRes, holRes, attRes] = await Promise.all([
-      fetch("/api/employees?limit=1"),
+      hrUser ? fetch("/api/employees?limit=1") : Promise.resolve(null),
       fetch("/api/leaves"),
       fetch("/api/holidays"),
-      fetch(`/api/attendance?date=${new Date().toISOString().slice(0, 10)}`),
+      !hrUser
+        ? fetch(`/api/attendance?date=${new Date().toISOString().slice(0, 10)}`)
+        : Promise.resolve(null),
     ]);
 
-    if (empRes.ok) {
+    if (empRes && empRes.ok) {
       const ed = await empRes.json();
       if (ed.stats) setStats(ed.stats);
     }
@@ -76,7 +80,7 @@ export default function DashboardPage() {
       const hd = await holRes.json();
       setHolidays(hd.items || []);
     }
-    if (attRes.ok) {
+    if (attRes && attRes.ok) {
       const ad = await attRes.json();
       if (ad.records?.length) setTodayAttendance(ad.records[0]);
     }
@@ -135,51 +139,86 @@ export default function DashboardPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
-          {!todayAttendance?.checkIn ? (
-            <button
-              onClick={() => handleAttendanceAction("check-in")}
-              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-semibold flex items-center gap-2"
-            >
-              <LogIn className="w-4 h-4" />
-              <span>Check In</span>
-            </button>
-          ) : !todayAttendance?.checkOut ? (
-            <button
-              onClick={() => handleAttendanceAction("check-out")}
-              className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-sm font-semibold flex items-center gap-2"
-            >
-              <LogOut className="w-4 h-4" />
-              <span>Check Out (In: {todayAttendance.checkIn})</span>
-            </button>
-          ) : (
-            <span className="px-4 py-2 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-lg text-sm font-medium">
-              Checked In {todayAttendance.checkIn} • Out {todayAttendance.checkOut}
-            </span>
-          )}
-        </div>
+        {user && !isHr && (
+          <div className="flex items-center gap-2.5">
+            {!todayAttendance?.checkIn ? (
+              <button
+                onClick={() => handleAttendanceAction("check-in")}
+                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-semibold flex items-center gap-2"
+              >
+                <LogIn className="w-4 h-4" />
+                <span>Check In</span>
+              </button>
+            ) : !todayAttendance?.checkOut ? (
+              <button
+                onClick={() => handleAttendanceAction("check-out")}
+                className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-sm font-semibold flex items-center gap-2"
+              >
+                <LogOut className="w-4 h-4" />
+                <span>Check Out (In: {todayAttendance.checkIn})</span>
+              </button>
+            ) : (
+              <span className="px-4 py-2 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-lg text-sm font-medium">
+                Checked In {todayAttendance.checkIn} • Out {todayAttendance.checkOut}
+              </span>
+            )}
+          </div>
+        )}
       </div>
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        <div className="bg-white rounded-xl border border-slate-200 p-4 flex items-center gap-4">
-          <div className="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-            <Users className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="text-xs text-slate-500">Total Employees</div>
-            <div className="text-2xl font-bold text-slate-900">{stats.totalEmployees}</div>
-          </div>
-        </div>
-        <div className="bg-white rounded-xl border border-slate-200 p-4 flex items-center gap-4">
-          <div className="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-            <CheckCircle2 className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="text-xs text-slate-500">Active Workforce</div>
-            <div className="text-2xl font-bold text-slate-900">{stats.activeEmployees}</div>
-          </div>
-        </div>
+        {isHr ? (
+          <>
+            <div className="bg-white rounded-xl border border-slate-200 p-4 flex items-center gap-4">
+              <div className="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
+                <Users className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="text-xs text-slate-500">Total Employees</div>
+                <div className="text-2xl font-bold text-slate-900">{stats.totalEmployees}</div>
+              </div>
+            </div>
+            <div className="bg-white rounded-xl border border-slate-200 p-4 flex items-center gap-4">
+              <div className="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                <CheckCircle2 className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="text-xs text-slate-500">Active Workforce</div>
+                <div className="text-2xl font-bold text-slate-900">{stats.activeEmployees}</div>
+              </div>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="bg-white rounded-xl border border-slate-200 p-4 flex items-center gap-4">
+              <div className="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
+                <Clock className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="text-xs text-slate-500">Today&apos;s Status</div>
+                <div className="text-lg font-bold text-slate-900">
+                  {todayAttendance?.checkOut
+                    ? "Checked Out"
+                    : todayAttendance?.checkIn
+                    ? "Checked In"
+                    : "Not Checked In"}
+                </div>
+              </div>
+            </div>
+            <div className="bg-white rounded-xl border border-slate-200 p-4 flex items-center gap-4">
+              <div className="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                <CheckCircle2 className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="text-xs text-slate-500">Approved Leaves</div>
+                <div className="text-2xl font-bold text-slate-900">
+                  {leaves.filter((l) => l.status === "Approved").length}
+                </div>
+              </div>
+            </div>
+          </>
+        )}
         <div className="bg-white rounded-xl border border-slate-200 p-4 flex items-center gap-4">
           <div className="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
             <Send className="w-5 h-5" />
