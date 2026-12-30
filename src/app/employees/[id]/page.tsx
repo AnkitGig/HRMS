@@ -148,6 +148,8 @@ export default function EmployeeDetailPage() {
     "Salary Details" | "Payslips" | "Salary History" | "CTC Details"
   >("Payslips");
   const [leaveFilter, setLeaveFilter] = useState("All");
+  const [attendanceMonth, setAttendanceMonth] = useState("");
+  const [attendanceStatusFilter, setAttendanceStatusFilter] = useState("All");
   const [selectedPayslip, setSelectedPayslip] = useState<PayslipItem | null>(null);
   const [toast, setToast] = useState("");
 
@@ -1044,41 +1046,152 @@ export default function EmployeeDetailPage() {
       )}
 
       {/* TAB: ATTENDANCE */}
-      {activeTab === "Attendance" && (
-        <div className="bg-white rounded-xl border border-slate-200 p-5">
-          <h3 className="font-bold text-slate-800 mb-4">Attendance Logs</h3>
-          <table className="w-full text-sm text-left">
-            <thead className="bg-slate-50 text-xs font-semibold text-slate-500 border-b border-slate-200">
-              <tr>
-                <th className="py-2.5 px-3">Date</th>
-                <th className="py-2.5 px-3">Check In</th>
-                <th className="py-2.5 px-3">Check Out</th>
-                <th className="py-2.5 px-3">Hours</th>
-                <th className="py-2.5 px-3">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {attendance.length === 0 ? (
+      {activeTab === "Attendance" && (() => {
+        const filteredAttendance = attendance.filter((a) => {
+          const matchesMonth = attendanceMonth
+            ? a.date.startsWith(attendanceMonth)
+            : true;
+          const matchesStatus =
+            attendanceStatusFilter === "All"
+              ? true
+              : a.status === attendanceStatusFilter;
+          return matchesMonth && matchesStatus;
+        });
+
+        const presentCount = filteredAttendance.filter(
+          (a) => a.status === "Present" || a.status === "Late"
+        ).length;
+        const absentCount = filteredAttendance.filter(
+          (a) => a.status === "Absent"
+        ).length;
+        const onLeaveCount = filteredAttendance.filter(
+          (a) => a.status === "On Leave"
+        ).length;
+        const totalHours =
+          Math.round(
+            filteredAttendance.reduce((sum, a) => sum + (a.workHours || 0), 0) * 10
+          ) / 10;
+
+        const attStatusColor = (status: string) => {
+          switch (status) {
+            case "Absent":
+              return "bg-red-50 text-red-700";
+            case "On Leave":
+              return "bg-amber-50 text-amber-700";
+            case "Holiday":
+              return "bg-indigo-50 text-indigo-700";
+            case "Half Day":
+            case "Late":
+              return "bg-orange-50 text-orange-700";
+            default:
+              return "bg-emerald-50 text-emerald-700";
+          }
+        };
+
+        return (
+          <div className="bg-white rounded-xl border border-slate-200 p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+              <div>
+                <h3 className="font-bold text-slate-800">Attendance Logs</h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {attendanceMonth
+                    ? `Showing logs for ${attendanceMonth}`
+                    : "Showing all months"}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="month"
+                  value={attendanceMonth}
+                  onChange={(e) => setAttendanceMonth(e.target.value)}
+                  className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-sm text-slate-700"
+                />
+                <select
+                  value={attendanceStatusFilter}
+                  onChange={(e) => setAttendanceStatusFilter(e.target.value)}
+                  className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-sm text-slate-700"
+                >
+                  <option value="All">All Status</option>
+                  <option value="Present">Present</option>
+                  <option value="Absent">Absent</option>
+                  <option value="Half Day">Half Day</option>
+                  <option value="On Leave">On Leave</option>
+                  <option value="Holiday">Holiday</option>
+                  <option value="Late">Late</option>
+                </select>
+                {(attendanceMonth || attendanceStatusFilter !== "All") && (
+                  <button
+                    onClick={() => {
+                      setAttendanceMonth("");
+                      setAttendanceStatusFilter("All");
+                    }}
+                    className="px-3 py-1.5 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg"
+                  >
+                    Reset
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5 mb-4 text-xs">
+              <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-medium">
+                Records: <strong>{filteredAttendance.length}</strong>
+              </span>
+              <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 font-medium">
+                Present: <strong>{presentCount}</strong>
+              </span>
+              <span className="px-2.5 py-1 rounded-lg bg-red-50 text-red-700 font-medium">
+                Absent: <strong>{absentCount}</strong>
+              </span>
+              <span className="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-700 font-medium">
+                On Leave: <strong>{onLeaveCount}</strong>
+              </span>
+              <span className="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 font-medium">
+                Total Hours: <strong>{totalHours} hrs</strong>
+              </span>
+            </div>
+
+            <table className="w-full text-sm text-left">
+              <thead className="bg-slate-50 text-xs font-semibold text-slate-500 border-b border-slate-200">
                 <tr>
-                  <td colSpan={5} className="py-8 text-center text-slate-400">
-                    No attendance records yet.
-                  </td>
+                  <th className="py-2.5 px-3">Date</th>
+                  <th className="py-2.5 px-3">Check In</th>
+                  <th className="py-2.5 px-3">Check Out</th>
+                  <th className="py-2.5 px-3">Hours</th>
+                  <th className="py-2.5 px-3">Status</th>
                 </tr>
-              ) : (
-                attendance.map((a) => (
-                  <tr key={a._id}>
-                    <td className="py-3 px-3">{a.date}</td>
-                    <td className="py-3 px-3">{a.checkIn || "-"}</td>
-                    <td className="py-3 px-3">{a.checkOut || "-"}</td>
-                    <td className="py-3 px-3">{a.workHours} hrs</td>
-                    <td className="py-3 px-3 font-medium text-emerald-700">{a.status}</td>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filteredAttendance.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="py-8 text-center text-slate-400">
+                      No attendance records found for the selected filter.
+                    </td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      )}
+                ) : (
+                  filteredAttendance.map((a) => (
+                    <tr key={a._id} className="hover:bg-slate-50">
+                      <td className="py-3 px-3">{a.date}</td>
+                      <td className="py-3 px-3">{a.checkIn || "-"}</td>
+                      <td className="py-3 px-3">{a.checkOut || "-"}</td>
+                      <td className="py-3 px-3">{a.workHours} hrs</td>
+                      <td className="py-3 px-3">
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full text-xs font-medium ${attStatusColor(
+                            a.status
+                          )}`}
+                        >
+                          {a.status}
+                        </span>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        );
+      })()}
 
       {/* TAB: DOCUMENTS (Cloudinary) */}
       {activeTab === "Documents" && (

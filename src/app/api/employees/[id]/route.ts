@@ -41,7 +41,7 @@ export async function GET(
     const [leaves, payslips, attendance, holidays] = await Promise.all([
       LeaveRequest.find({ employee: employee._id }).sort({ createdAt: -1 }).lean(),
       Payslip.find({ employee: employee._id }).sort({ year: -1, createdAt: -1 }).lean(),
-      Attendance.find({ employee: employee._id }).sort({ date: -1 }).limit(31).lean(),
+      Attendance.find({ employee: employee._id }).sort({ date: -1 }).lean(),
       Holiday.find().sort({ date: 1 }).lean(),
     ]);
 
