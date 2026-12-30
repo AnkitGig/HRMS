@@ -352,27 +352,27 @@ export default function EmployeeDetailPage() {
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <button
             onClick={() => setActiveTab("Personal Info")}
-            className="px-3.5 py-2 bg-white border border-slate-200 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-1.5"
+            className="whitespace-nowrap px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs sm:text-sm font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-1.5"
           >
-            <Pencil className="w-4 h-4" />
+            <Pencil className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             <span>Edit</span>
           </button>
           <button
             onClick={() => downloadEmployeeProfilePdf(employee)}
-            className="px-3.5 py-2 bg-white border border-slate-200 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-1.5"
+            className="whitespace-nowrap px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs sm:text-sm font-medium text-slate-700 hover:bg-slate-50 flex items-center gap-1.5"
           >
-            <Download className="w-4 h-4" />
+            <Download className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             <span>Download Profile</span>
           </button>
           <button
             onClick={() => setActiveTab("Salary")}
-            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold flex items-center gap-1.5"
+            className="whitespace-nowrap px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs sm:text-sm font-semibold flex items-center gap-1.5"
           >
             <span>More Actions</span>
-            <ChevronDown className="w-4 h-4" />
+            <ChevronDown className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
           </button>
         </div>
       </div>
@@ -433,7 +433,7 @@ export default function EmployeeDetailPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-6 border-t lg:border-t-0 lg:border-l border-slate-100 pt-4 lg:pt-0 lg:pl-8">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6 border-t lg:border-t-0 lg:border-l border-slate-100 pt-4 lg:pt-0 lg:pl-8">
             <div className="flex items-start gap-2.5">
               <div className="p-2 rounded-lg bg-slate-50 text-slate-500">
                 <Calendar className="w-4 h-4" />

@@ -172,35 +172,35 @@ export default function AttendancePage() {
             </p>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="w-full lg:w-auto grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-2.5">
           <input
             type="date"
             value={dateFilter}
             onChange={(e) => setDateFilter(e.target.value)}
-            className="px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm"
+            className="col-span-2 sm:w-auto w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm"
           />
           {user && !isHr && (
             <>
               <button
-                onClick={() => openCorrectionModal()}
-                className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold flex items-center gap-1.5"
-              >
-                <Clock4 className="w-4 h-4" />
-                Request Correction
-              </button>
-              <button
                 onClick={() => markAction("check-in")}
-                className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-semibold flex items-center gap-1.5"
+                className="w-full sm:w-auto justify-center px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-semibold flex items-center gap-1.5"
               >
                 <LogIn className="w-4 h-4" />
                 Check In
               </button>
               <button
                 onClick={() => markAction("check-out")}
-                className="px-3.5 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-sm font-semibold flex items-center gap-1.5"
+                className="w-full sm:w-auto justify-center px-3.5 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-sm font-semibold flex items-center gap-1.5"
               >
                 <LogOut className="w-4 h-4" />
                 Check Out
+              </button>
+              <button
+                onClick={() => openCorrectionModal()}
+                className="col-span-2 sm:w-auto w-full justify-center px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold flex items-center gap-1.5"
+              >
+                <Clock4 className="w-4 h-4" />
+                Request Correction
               </button>
             </>
           )}
@@ -237,7 +237,7 @@ export default function AttendancePage() {
       </div>
 
       {activeTab === "logs" ? (
-        <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-xs">
+        <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto shadow-xs">
           <table className="w-full text-sm text-left">
             <thead className="bg-slate-50 text-xs font-semibold text-slate-500 border-b border-slate-200">
               <tr>
@@ -305,7 +305,7 @@ export default function AttendancePage() {
           </table>
         </div>
       ) : (
-        <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-xs">
+        <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto shadow-xs">
           <table className="w-full text-sm text-left">
             <thead className="bg-slate-50 text-xs font-semibold text-slate-500 border-b border-slate-200">
               <tr>

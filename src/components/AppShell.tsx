@@ -53,6 +53,7 @@ export default function AppShell({ children, breadcrumbs = [] }: AppShellProps) 
   const router = useRouter();
   const [user, setUser] = useState<CurrentUser | null>(cachedUser);
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [hrMenuOpen, setHrMenuOpen] = useState(
     pathname.startsWith("/hr-accounts") || pathname.startsWith("/roles")
   );
@@ -141,11 +142,21 @@ export default function AppShell({ children, breadcrumbs = [] }: AppShellProps) 
 
   return (
     <div className="min-h-screen flex bg-[#F4F7FB] text-slate-800">
-      {/* Sidebar */}
+      {/* Mobile Drawer Backdrop (HR/Admin) */}
+      {mobileDrawerOpen && (
+        <div
+          onClick={() => setMobileDrawerOpen(false)}
+          className="fixed inset-0 bg-slate-900/50 z-40 md:hidden"
+        />
+      )}
+
+      {/* Sidebar: Desktop always; Mobile only as slide-over drawer for HR/Admin */}
       <aside
         className={`${
-          sidebarOpen ? "w-64" : "w-0 overflow-hidden"
-        } bg-[#0B2A55] text-white flex-shrink-0 transition-all duration-200 flex flex-col`}
+          mobileDrawerOpen ? "fixed inset-y-0 left-0 z-50 flex w-64" : "hidden"
+        } md:static md:flex ${
+          sidebarOpen ? "md:w-64" : "md:w-0 md:overflow-hidden"
+        } bg-[#0B2A55] text-white flex-shrink-0 transition-all duration-200 flex-col`}
       >
         <div className="px-5 py-5 flex items-center gap-3 border-b border-white/10">
           <div className="w-9 h-9 rounded-lg bg-blue-500/20 border border-blue-400/30 flex items-center justify-center">
@@ -300,15 +311,33 @@ export default function AppShell({ children, breadcrumbs = [] }: AppShellProps) 
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Topbar */}
-        <header className="h-16 bg-white border-b border-slate-200 px-6 flex items-center justify-between gap-4 sticky top-0 z-20">
+        <header className="h-16 bg-white border-b border-slate-200 px-4 md:px-6 flex items-center justify-between gap-4 sticky top-0 z-20">
           <div className="flex items-center gap-3 min-w-0">
             <button
               onClick={() => setSidebarOpen(!sidebarOpen)}
-              className="p-2 rounded-lg text-slate-500 hover:bg-slate-100"
+              className="hidden md:inline-flex p-2 rounded-lg text-slate-500 hover:bg-slate-100"
               title="Toggle Sidebar"
             >
               <Menu className="w-5 h-5" />
             </button>
+            {isHr ? (
+              <button
+                onClick={() => setMobileDrawerOpen(true)}
+                className="md:hidden p-2 rounded-lg text-slate-500 hover:bg-slate-100"
+                title="Open Menu"
+              >
+                <Menu className="w-5 h-5" />
+              </button>
+            ) : (
+              <Link href="/dashboard" className="md:hidden flex items-center gap-2">
+                <div className="w-8 h-8 rounded-lg bg-[#0B2A55] text-white flex items-center justify-center">
+                  <Users className="w-4 h-4 text-blue-300" />
+                </div>
+                <span className="font-bold text-[#0B2A55] text-base tracking-tight">
+                  HRMS
+                </span>
+              </Link>
+            )}
             <nav className="hidden sm:flex items-center gap-2 text-sm text-slate-500 truncate">
               <span className="font-medium text-slate-600">
                 {isHr ? "Admin" : "Employee"}
@@ -453,8 +482,78 @@ export default function AppShell({ children, breadcrumbs = [] }: AppShellProps) 
         </header>
 
         {/* Page Body */}
-        <main className="flex-1 p-6">{children}</main>
+        <main className={`flex-1 p-4 md:p-6 ${user && !isHr ? "pb-24 md:pb-6" : ""}`}>
+          {children}
+        </main>
       </div>
+
+      {/* Mobile App Bottom Navigation (Employee) */}
+      {user && !isHr && (
+        <nav
+          aria-label="Mobile Navigation"
+          className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-[0_-4px_20px_rgba(15,23,42,0.06)]"
+        >
+          <div className="grid grid-cols-5 h-16 px-1">
+            {[
+              {
+                href: "/dashboard",
+                label: "Home",
+                icon: LayoutDashboard,
+                active: pathname === "/dashboard",
+              },
+              {
+                href: "/attendance",
+                label: "Attendance",
+                icon: CalendarCheck,
+                active: pathname === "/attendance",
+              },
+              {
+                href: "/leaves",
+                label: "Leaves",
+                icon: Send,
+                active: pathname === "/leaves",
+              },
+              {
+                href: "/holidays",
+                label: "Holidays",
+                icon: CalendarDays,
+                active: pathname === "/holidays",
+              },
+              {
+                href: `/employees/${user.employeeId}`,
+                label: "Profile",
+                icon: Users,
+                active: pathname.startsWith("/employees"),
+              },
+            ].map((item) => {
+              const Icon = item.icon;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={`relative flex flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
+                    item.active
+                      ? "text-[#0B2A55] font-semibold"
+                      : "text-slate-400 hover:text-slate-600"
+                  }`}
+                >
+                  {item.active && (
+                    <span className="absolute top-0 w-8 h-0.5 rounded-full bg-[#0B2A55]" />
+                  )}
+                  <div
+                    className={`p-1.5 rounded-xl transition-colors ${
+                      item.active ? "bg-blue-50 text-[#0B2A55]" : ""
+                    }`}
+                  >
+                    <Icon className="w-4 h-4" />
+                  </div>
+                  <span className="leading-none">{item.label}</span>
+                </Link>
+              );
+            })}
+          </div>
+        </nav>
+      )}
     </div>
   );
 }
