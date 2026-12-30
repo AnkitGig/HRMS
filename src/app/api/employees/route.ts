@@ -114,6 +114,19 @@ export async function POST(req: NextRequest) {
           ],
         });
         results.push(created);
+
+        const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+        await sendMail({
+          to: created.email,
+          subject: `Welcome to HRMS Portal (${created.employeeId})`,
+          html: welcomeEmployeeTemplate({
+            name: created.name,
+            employeeId: created.employeeId,
+            email: created.email,
+            tempPassword: rawPass,
+            loginUrl: `${appUrl}/login`,
+          }),
+        });
       }
       return NextResponse.json(
         { importedCount: results.length, message: `${results.length} employees imported` },
@@ -208,7 +221,7 @@ export async function POST(req: NextRequest) {
     });
 
     const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
-    await sendMail({
+    const emailStatus = await sendMail({
       to: employee.email,
       subject: `Welcome to HRMS Portal (${employee.employeeId})`,
       html: welcomeEmployeeTemplate({
@@ -223,7 +236,7 @@ export async function POST(req: NextRequest) {
     const safeEmployee = employee.toObject();
     delete (safeEmployee as { password?: string }).password;
 
-    return NextResponse.json({ employee: safeEmployee }, { status: 201 });
+    return NextResponse.json({ employee: safeEmployee, emailStatus }, { status: 201 });
   } catch (error) {
     return NextResponse.json(
       { error: (error as Error).message },

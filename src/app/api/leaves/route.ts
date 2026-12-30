@@ -94,23 +94,38 @@ export async function POST(req: NextRequest) {
     });
     await employee.save();
 
-    // Notify HR via SMTP
+    // Notify HR via SMTP (all Admin/HR accounts + official HR email)
     const hrUsers = await Employee.find({ role: { $in: ["Admin", "HR"] } }).select("email");
-    for (const hr of hrUsers) {
-      await sendMail({
-        to: hr.email,
-        subject: `New Leave Request from ${employee.name} (${employee.employeeId})`,
-        html: leaveStatusTemplate({
-          name: employee.name,
-          leaveType,
-          fromDate,
-          toDate,
-          days,
-          status: "Pending Approval",
-          remarks: reason,
-        }),
-      });
+    const hrEmailSet = new Set<string>(
+      hrUsers.map((h) => h.email?.toLowerCase().trim()).filter(Boolean) as string[]
+    );
+    const extraHrEmails = (process.env.HR_NOTIFICATION_EMAIL || "")
+      .split(",")
+      .map((e) => e.toLowerCase().trim())
+      .filter(Boolean);
+    for (const email of extraHrEmails) {
+      hrEmailSet.add(email);
     }
+
+    const html = leaveStatusTemplate({
+      name: employee.name,
+      leaveType,
+      fromDate,
+      toDate,
+      days,
+      status: "Pending Approval",
+      remarks: reason,
+    });
+
+    await Promise.all(
+      Array.from(hrEmailSet).map((to) =>
+        sendMail({
+          to,
+          subject: `New Leave Request from ${employee.name} (${employee.employeeId})`,
+          html,
+        })
+      )
+    );
 
     return NextResponse.json({ leave }, { status: 201 });
   } catch (error) {

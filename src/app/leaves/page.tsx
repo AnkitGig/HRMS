@@ -66,7 +66,14 @@ export default function LeavesPage() {
       body: JSON.stringify({ status }),
     });
     if (res.ok) {
-      setToast(`Leave ${status.toLowerCase()} & employee notified via SMTP`);
+      const data = await res.json();
+      if (data.emailStatus?.error) {
+        setToast(`Leave ${status.toLowerCase()}, but email failed: ${data.emailStatus.error}`);
+      } else if (data.emailStatus?.skipped) {
+        setToast(`Leave ${status.toLowerCase()} (SMTP not configured, email skipped)`);
+      } else {
+        setToast(`Leave ${status.toLowerCase()} & employee notified via SMTP`);
+      }
       setTimeout(() => setToast(""), 3500);
       loadLeaves();
     }

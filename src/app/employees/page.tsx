@@ -213,7 +213,14 @@ export default function EmployeesPage() {
         body: JSON.stringify(form),
       });
       if (res.ok) {
-        showToastMsg("Employee created & welcome email sent via SMTP");
+        const data = await res.json();
+        if (data.emailStatus?.error) {
+          showToastMsg(`Employee created, but email failed: ${data.emailStatus.error}`);
+        } else if (data.emailStatus?.skipped) {
+          showToastMsg("Employee created (SMTP not configured, email skipped)");
+        } else {
+          showToastMsg("Employee created & welcome email sent via SMTP");
+        }
         setShowAddModal(false);
         fetchEmployees();
       } else {

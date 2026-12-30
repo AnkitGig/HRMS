@@ -111,7 +111,14 @@ export default function DashboardPage() {
       body: JSON.stringify({ status }),
     });
     if (res.ok) {
-      setToast(`Leave ${status.toLowerCase()} & SMTP email sent`);
+      const data = await res.json();
+      if (data.emailStatus?.error) {
+        setToast(`Leave ${status.toLowerCase()}, but email failed: ${data.emailStatus.error}`);
+      } else if (data.emailStatus?.skipped) {
+        setToast(`Leave ${status.toLowerCase()} (SMTP not configured, email skipped)`);
+      } else {
+        setToast(`Leave ${status.toLowerCase()} & SMTP email sent`);
+      }
       setTimeout(() => setToast(""), 3000);
       loadDashboard();
     }

@@ -34,6 +34,9 @@ export async function PATCH(
     leave.reviewRemarks = reviewRemarks || "";
     await leave.save();
 
+    let emailStatus: { messageId?: string; skipped?: boolean; error?: string } = {
+      skipped: true,
+    };
     const employee = await Employee.findById(leave.employee);
     if (employee) {
       if (status === "Approved" && prevStatus !== "Approved") {
@@ -50,7 +53,7 @@ export async function PATCH(
       });
       await employee.save();
 
-      await sendMail({
+      emailStatus = await sendMail({
         to: employee.email,
         subject: `Leave Request ${status}: ${leave.leaveType}`,
         html: leaveStatusTemplate({
@@ -65,7 +68,7 @@ export async function PATCH(
       });
     }
 
-    return NextResponse.json({ leave });
+    return NextResponse.json({ leave, emailStatus });
   } catch (error) {
     return NextResponse.json(
       { error: (error as Error).message },
