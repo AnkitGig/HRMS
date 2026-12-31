@@ -10,6 +10,7 @@ import {
   isCacheFresh,
   setCached,
 } from "@/lib/clientCache";
+import { DashboardSkeleton } from "@/components/Skeletons";
 import {
   Users,
   CheckCircle2,
@@ -76,6 +77,7 @@ export default function DashboardPage() {
   const [todayAttendance, setTodayAttendance] = useState<
     DashboardCache["todayAttendance"]
   >(cachedDash?.todayAttendance ?? null);
+  const [loading, setLoading] = useState(!cachedDash);
   const [toast, setToast] = useState("");
 
   const loadDashboard = async (force = false) => {
@@ -87,6 +89,7 @@ export default function DashboardPage() {
     }
 
     if (!force && isCacheFresh("dashboard:data", 20_000)) {
+      setLoading(false);
       return;
     }
 
@@ -135,6 +138,7 @@ export default function DashboardPage() {
       holidays: nextHolidays,
       todayAttendance: nextAtt,
     });
+    setLoading(false);
   };
 
   useEffect(() => {
@@ -194,6 +198,10 @@ export default function DashboardPage() {
 
   return (
     <AppShell breadcrumbs={[{ label: "Dashboard" }]}>
+      {loading ? (
+        <DashboardSkeleton />
+      ) : (
+        <>
       {toast && (
         <div className="fixed bottom-20 md:bottom-5 right-5 z-50 bg-[#0B2A55] text-white px-4 py-2.5 rounded-xl shadow-lg text-sm font-medium">
           {toast}
@@ -495,6 +503,8 @@ export default function DashboardPage() {
           </div>
         </div>
       </div>
+        </>
+      )}
     </AppShell>
   );
 }

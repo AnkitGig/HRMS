@@ -9,6 +9,7 @@ import {
   isCacheFresh,
   setCached,
 } from "@/lib/clientCache";
+import { TableSkeleton } from "@/components/Skeletons";
 import {
   Users,
   CheckCircle2,
@@ -607,8 +608,8 @@ export default function EmployeesPage() {
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan={9} className="py-12 text-center text-slate-400">
-                    Loading employees...
+                  <td colSpan={9} className="p-0">
+                    <TableSkeleton rows={6} cols={9} />
                   </td>
                 </tr>
               ) : employees.length === 0 ? (

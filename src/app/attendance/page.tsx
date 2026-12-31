@@ -10,6 +10,7 @@ import {
   isCacheFresh,
   setCached,
 } from "@/lib/clientCache";
+import { TableSkeleton } from "@/components/Skeletons";
 
 interface AttendanceRecord {
   _id: string;
@@ -57,6 +58,9 @@ export default function AttendancePage() {
     getCached<CorrectionRequest[]>("attendance:corrections") ?? []
   );
   const [activeTab, setActiveTab] = useState<"logs" | "corrections">("logs");
+  const [loading, setLoading] = useState(
+    () => !getCached<AttendanceRecord[]>("attendance:logs:")
+  );
   const [toast, setToast] = useState("");
 
   const { minDate, maxDate } = getDateBounds();
@@ -79,12 +83,18 @@ export default function AttendancePage() {
     const logsKey = `attendance:logs:${dateFilter}`;
     const corrKey = "attendance:corrections";
     const cachedLogs = getCached<AttendanceRecord[]>(logsKey);
-    if (cachedLogs) setRecords(cachedLogs);
+    if (cachedLogs) {
+      setRecords(cachedLogs);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
 
     const meUser = await getSharedMe<CurrentUser>();
     if (meUser) setUser(meUser);
 
     if (!force && isCacheFresh(logsKey, 20_000) && isCacheFresh(corrKey, 20_000)) {
+      setLoading(false);
       return;
     }
 
@@ -106,6 +116,7 @@ export default function AttendancePage() {
       setCorrections(nextCorr);
       setCached(corrKey, nextCorr);
     }
+    setLoading(false);
   };
 
   useEffect(() => {
@@ -262,7 +273,9 @@ export default function AttendancePage() {
         </button>
       </div>
 
-      {activeTab === "logs" ? (
+      {loading ? (
+        <TableSkeleton rows={6} cols={isHr ? 8 : 6} />
+      ) : activeTab === "logs" ? (
         <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto shadow-xs">
           <table className="w-full text-sm text-left">
             <thead className="bg-slate-50 text-xs font-semibold text-slate-500 border-b border-slate-200">

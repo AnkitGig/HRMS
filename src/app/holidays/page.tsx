@@ -10,6 +10,7 @@ import {
   isCacheFresh,
   setCached,
 } from "@/lib/clientCache";
+import { TableSkeleton } from "@/components/Skeletons";
 
 interface HolidayItem {
   _id: string;
@@ -26,6 +27,9 @@ export default function HolidaysPage() {
   const [holidays, setHolidays] = useState<HolidayItem[]>(() =>
     getCached<HolidayItem[]>("holidays:list") ?? []
   );
+  const [loading, setLoading] = useState(
+    () => !getCached<HolidayItem[]>("holidays:list")
+  );
   const [form, setForm] = useState({ name: "", date: "", type: "Public", description: "" });
 
   const load = async (force = false) => {
@@ -33,7 +37,10 @@ export default function HolidaysPage() {
     if (meUser) setUser(meUser);
 
     const cacheKey = "holidays:list";
-    if (!force && isCacheFresh(cacheKey, 60_000)) return;
+    if (!force && isCacheFresh(cacheKey, 60_000)) {
+      setLoading(false);
+      return;
+    }
 
     const res = await fetch("/api/holidays");
     if (res.ok) {
@@ -42,6 +49,7 @@ export default function HolidaysPage() {
       setHolidays(items);
       setCached(cacheKey, items);
     }
+    setLoading(false);
   };
 
   useEffect(() => {
@@ -84,6 +92,9 @@ export default function HolidaysPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <div className={`${isHr ? "lg:col-span-8" : "lg:col-span-12"} bg-white rounded-xl border border-slate-200 overflow-hidden`}>
+          {loading ? (
+            <TableSkeleton rows={6} cols={isHr ? 5 : 4} />
+          ) : (
           <table className="w-full text-sm text-left">
             <thead className="bg-slate-50 text-xs font-semibold text-slate-500 border-b border-slate-200">
               <tr>
@@ -119,6 +130,7 @@ export default function HolidaysPage() {
               ))}
             </tbody>
           </table>
+          )}
         </div>
 
         {isHr && (

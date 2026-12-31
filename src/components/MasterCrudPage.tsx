@@ -4,6 +4,7 @@ import React, { useEffect, useState, useCallback } from "react";
 import AppShell from "@/components/AppShell";
 import { Plus, Trash2 } from "lucide-react";
 import { getCached, isCacheFresh, setCached } from "@/lib/clientCache";
+import { TableSkeleton } from "@/components/Skeletons";
 
 interface FieldDef {
   key: string;
@@ -32,6 +33,9 @@ export default function MasterCrudPage({
   const [items, setItems] = useState<Record<string, unknown>[]>(() =>
     getCached<Record<string, unknown>[]>(cacheKey) ?? []
   );
+  const [loading, setLoading] = useState(
+    () => !getCached<Record<string, unknown>[]>(cacheKey)
+  );
   const [form, setForm] = useState<Record<string, string>>(() => {
     const init: Record<string, string> = {};
     fields.forEach((f) => {
@@ -43,8 +47,14 @@ export default function MasterCrudPage({
   const load = useCallback(
     async (force = false) => {
       const cached = getCached<Record<string, unknown>[]>(cacheKey);
-      if (cached) setItems(cached);
-      if (!force && isCacheFresh(cacheKey, 60_000)) return;
+      if (cached) {
+        setItems(cached);
+        setLoading(false);
+      }
+      if (!force && isCacheFresh(cacheKey, 60_000)) {
+        setLoading(false);
+        return;
+      }
 
       const res = await fetch(endpoint);
       if (res.ok) {
@@ -53,6 +63,7 @@ export default function MasterCrudPage({
         setItems(next);
         setCached(cacheKey, next);
       }
+      setLoading(false);
     },
     [endpoint, cacheKey]
   );
@@ -92,6 +103,9 @@ export default function MasterCrudPage({
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <div className="lg:col-span-8 bg-white rounded-xl border border-slate-200 overflow-hidden">
+          {loading ? (
+            <TableSkeleton rows={5} cols={columns.length + 1} />
+          ) : (
           <table className="w-full text-sm text-left">
             <thead className="bg-slate-50 text-xs font-semibold text-slate-500 border-b border-slate-200">
               <tr>
@@ -123,6 +137,7 @@ export default function MasterCrudPage({
               ))}
             </tbody>
           </table>
+          )}
         </div>
 
         <div className="lg:col-span-4 bg-white rounded-xl border border-slate-200 p-5 h-fit">

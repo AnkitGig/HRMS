@@ -10,6 +10,7 @@ import {
   isCacheFresh,
   setCached,
 } from "@/lib/clientCache";
+import { TableSkeleton } from "@/components/Skeletons";
 
 interface LeaveRequestItem {
   _id: string;
@@ -32,6 +33,9 @@ export default function LeavesPage() {
   const [leaves, setLeaves] = useState<LeaveRequestItem[]>(() =>
     getCached<LeaveRequestItem[]>("leaves:All") ?? []
   );
+  const [loading, setLoading] = useState(
+    () => !getCached<LeaveRequestItem[]>("leaves:All")
+  );
   const [form, setForm] = useState({
     leaveType: "Casual Leave (CL)",
     fromDate: new Date().toISOString().slice(0, 10),
@@ -43,12 +47,20 @@ export default function LeavesPage() {
   const loadLeaves = async (force = false) => {
     const cacheKey = `leaves:${statusFilter}`;
     const cached = getCached<LeaveRequestItem[]>(cacheKey);
-    if (cached) setLeaves(cached);
+    if (cached) {
+      setLeaves(cached);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
 
     const meUser = await getSharedMe<CurrentUser>();
     if (meUser) setUser(meUser);
 
-    if (!force && isCacheFresh(cacheKey, 20_000)) return;
+    if (!force && isCacheFresh(cacheKey, 20_000)) {
+      setLoading(false);
+      return;
+    }
 
     const res = await fetch(`/api/leaves?status=${statusFilter}`);
     if (res.ok) {
@@ -57,6 +69,7 @@ export default function LeavesPage() {
       setLeaves(nextLeaves);
       setCached(cacheKey, nextLeaves);
     }
+    setLoading(false);
   };
 
   useEffect(() => {
@@ -139,6 +152,9 @@ export default function LeavesPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <div className="lg:col-span-8 bg-white rounded-xl border border-slate-200 overflow-hidden">
+          {loading ? (
+            <TableSkeleton rows={6} cols={isHr ? 7 : 6} />
+          ) : (
           <table className="w-full text-sm text-left">
             <thead className="bg-slate-50 text-xs font-semibold text-slate-500 border-b border-slate-200">
               <tr>
@@ -203,6 +219,7 @@ export default function LeavesPage() {
               ))}
             </tbody>
           </table>
+          )}
         </div>
 
         <div className="lg:col-span-4 bg-white rounded-xl border border-slate-200 p-5 h-fit">

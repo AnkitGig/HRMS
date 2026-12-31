@@ -5,6 +5,7 @@ import Link from "next/link";
 import AppShell from "@/components/AppShell";
 import { UserCheck, Eye } from "lucide-react";
 import { getCached, isCacheFresh, setCached } from "@/lib/clientCache";
+import { TableSkeleton } from "@/components/Skeletons";
 
 interface HrUser {
   _id: string;
@@ -22,9 +23,13 @@ export default function HrAccountsPage() {
   const [accounts, setAccounts] = useState<HrUser[]>(() =>
     getCached<HrUser[]>(cacheKey) ?? []
   );
+  const [loading, setLoading] = useState(() => !getCached<HrUser[]>(cacheKey));
 
   useEffect(() => {
-    if (isCacheFresh(cacheKey, 30_000)) return;
+    if (isCacheFresh(cacheKey, 30_000)) {
+      setLoading(false);
+      return;
+    }
     Promise.all([
       fetch("/api/employees?role=Admin&limit=50").then((r) => r.json()),
       fetch("/api/employees?role=HR&limit=50").then((r) => r.json()),
@@ -32,6 +37,7 @@ export default function HrAccountsPage() {
       const list = [...(admins.employees || []), ...(hrs.employees || [])];
       setAccounts(list);
       setCached(cacheKey, list);
+      setLoading(false);
     });
   }, []);
 
@@ -48,6 +54,9 @@ export default function HrAccountsPage() {
       </div>
 
       <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+        {loading ? (
+          <TableSkeleton rows={5} cols={6} />
+        ) : (
         <table className="w-full text-sm text-left">
           <thead className="bg-slate-50 text-xs font-semibold text-slate-500 border-b border-slate-200">
             <tr>
@@ -83,6 +92,7 @@ export default function HrAccountsPage() {
             ))}
           </tbody>
         </table>
+        )}
       </div>
     </AppShell>
   );

@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import AppShell from "@/components/AppShell";
 import { downloadEmployeeProfilePdf, downloadPayslipPdf } from "@/lib/pdf";
 import { getCached, isCacheFresh, setCached } from "@/lib/clientCache";
+import { ProfileSkeleton } from "@/components/Skeletons";
 import {
   ArrowLeft,
   Pencil,
@@ -334,9 +335,7 @@ export default function EmployeeDetailPage() {
   if (!employee) {
     return (
       <AppShell breadcrumbs={[{ label: "Employees", href: "/employees" }, { label: "Loading..." }]}>
-        <div className="bg-white rounded-xl border border-slate-200 p-12 text-center text-slate-400">
-          Loading employee profile...
-        </div>
+        <ProfileSkeleton />
       </AppShell>
     );
   }
