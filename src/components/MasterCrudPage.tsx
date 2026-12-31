@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useCallback } from "react";
 import AppShell from "@/components/AppShell";
 import { Plus, Trash2 } from "lucide-react";
+import { getCached, isCacheFresh, setCached } from "@/lib/clientCache";
 
 interface FieldDef {
   key: string;
@@ -27,7 +28,10 @@ export default function MasterCrudPage({
   fields,
   columns,
 }: MasterCrudPageProps) {
-  const [items, setItems] = useState<Record<string, unknown>[]>([]);
+  const cacheKey = `master:${endpoint}`;
+  const [items, setItems] = useState<Record<string, unknown>[]>(() =>
+    getCached<Record<string, unknown>[]>(cacheKey) ?? []
+  );
   const [form, setForm] = useState<Record<string, string>>(() => {
     const init: Record<string, string> = {};
     fields.forEach((f) => {
@@ -36,13 +40,22 @@ export default function MasterCrudPage({
     return init;
   });
 
-  const load = useCallback(async () => {
-    const res = await fetch(endpoint);
-    if (res.ok) {
-      const data = await res.json();
-      setItems(data.items || []);
-    }
-  }, [endpoint]);
+  const load = useCallback(
+    async (force = false) => {
+      const cached = getCached<Record<string, unknown>[]>(cacheKey);
+      if (cached) setItems(cached);
+      if (!force && isCacheFresh(cacheKey, 60_000)) return;
+
+      const res = await fetch(endpoint);
+      if (res.ok) {
+        const data = await res.json();
+        const next = data.items || [];
+        setItems(next);
+        setCached(cacheKey, next);
+      }
+    },
+    [endpoint, cacheKey]
+  );
 
   useEffect(() => {
     load();
@@ -61,13 +74,13 @@ export default function MasterCrudPage({
         reset[f.key] = f.options?.[0] || "";
       });
       setForm(reset);
-      load();
+      load(true);
     }
   };
 
   const handleDelete = async (id: string) => {
     await fetch(`${endpoint}?id=${id}`, { method: "DELETE" });
-    load();
+    load(true);
   };
 
   return (

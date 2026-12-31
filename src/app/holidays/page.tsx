@@ -3,6 +3,13 @@
 import React, { useEffect, useState } from "react";
 import AppShell, { CurrentUser } from "@/components/AppShell";
 import { CalendarDays, Plus, Trash2 } from "lucide-react";
+import {
+  getCached,
+  getSharedMe,
+  invalidateCache,
+  isCacheFresh,
+  setCached,
+} from "@/lib/clientCache";
 
 interface HolidayItem {
   _id: string;
@@ -13,17 +20,27 @@ interface HolidayItem {
 }
 
 export default function HolidaysPage() {
-  const [user, setUser] = useState<CurrentUser | null>(null);
-  const [holidays, setHolidays] = useState<HolidayItem[]>([]);
+  const [user, setUser] = useState<CurrentUser | null>(() =>
+    getCached<CurrentUser>("auth:me") ?? null
+  );
+  const [holidays, setHolidays] = useState<HolidayItem[]>(() =>
+    getCached<HolidayItem[]>("holidays:list") ?? []
+  );
   const [form, setForm] = useState({ name: "", date: "", type: "Public", description: "" });
 
-  const load = async () => {
-    const me = await fetch("/api/auth/me").then((r) => (r.ok ? r.json() : null));
-    if (me?.user) setUser(me.user);
+  const load = async (force = false) => {
+    const meUser = await getSharedMe<CurrentUser>();
+    if (meUser) setUser(meUser);
+
+    const cacheKey = "holidays:list";
+    if (!force && isCacheFresh(cacheKey, 60_000)) return;
+
     const res = await fetch("/api/holidays");
     if (res.ok) {
       const d = await res.json();
-      setHolidays(d.items || []);
+      const items = d.items || [];
+      setHolidays(items);
+      setCached(cacheKey, items);
     }
   };
 
@@ -40,13 +57,15 @@ export default function HolidaysPage() {
     });
     if (res.ok) {
       setForm({ name: "", date: "", type: "Public", description: "" });
-      load();
+      invalidateCache("dashboard:");
+      load(true);
     }
   };
 
   const handleDelete = async (id: string) => {
     await fetch(`/api/holidays?id=${id}`, { method: "DELETE" });
-    load();
+    invalidateCache("dashboard:");
+    load(true);
   };
 
   const isHr = user?.role === "Admin" || user?.role === "HR";

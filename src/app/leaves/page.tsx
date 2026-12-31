@@ -3,6 +3,13 @@
 import React, { useEffect, useState } from "react";
 import AppShell, { CurrentUser } from "@/components/AppShell";
 import { Send, Check, X } from "lucide-react";
+import {
+  getCached,
+  getSharedMe,
+  invalidateCache,
+  isCacheFresh,
+  setCached,
+} from "@/lib/clientCache";
 
 interface LeaveRequestItem {
   _id: string;
@@ -18,9 +25,13 @@ interface LeaveRequestItem {
 }
 
 export default function LeavesPage() {
-  const [user, setUser] = useState<CurrentUser | null>(null);
-  const [leaves, setLeaves] = useState<LeaveRequestItem[]>([]);
+  const [user, setUser] = useState<CurrentUser | null>(() =>
+    getCached<CurrentUser>("auth:me") ?? null
+  );
   const [statusFilter, setStatusFilter] = useState("All");
+  const [leaves, setLeaves] = useState<LeaveRequestItem[]>(() =>
+    getCached<LeaveRequestItem[]>("leaves:All") ?? []
+  );
   const [form, setForm] = useState({
     leaveType: "Casual Leave (CL)",
     fromDate: new Date().toISOString().slice(0, 10),
@@ -29,14 +40,22 @@ export default function LeavesPage() {
   });
   const [toast, setToast] = useState("");
 
-  const loadLeaves = async () => {
-    const me = await fetch("/api/auth/me").then((r) => (r.ok ? r.json() : null));
-    if (me?.user) setUser(me.user);
+  const loadLeaves = async (force = false) => {
+    const cacheKey = `leaves:${statusFilter}`;
+    const cached = getCached<LeaveRequestItem[]>(cacheKey);
+    if (cached) setLeaves(cached);
+
+    const meUser = await getSharedMe<CurrentUser>();
+    if (meUser) setUser(meUser);
+
+    if (!force && isCacheFresh(cacheKey, 20_000)) return;
 
     const res = await fetch(`/api/leaves?status=${statusFilter}`);
     if (res.ok) {
       const data = await res.json();
-      setLeaves(data.leaves || []);
+      const nextLeaves = data.leaves || [];
+      setLeaves(nextLeaves);
+      setCached(cacheKey, nextLeaves);
     }
   };
 
@@ -55,7 +74,10 @@ export default function LeavesPage() {
       setToast("Leave request submitted & HR notified via SMTP");
       setTimeout(() => setToast(""), 3500);
       setForm({ ...form, reason: "" });
-      loadLeaves();
+      invalidateCache("leaves:");
+      invalidateCache("dashboard:");
+      invalidateCache("nav:");
+      loadLeaves(true);
     }
   };
 
@@ -75,7 +97,10 @@ export default function LeavesPage() {
         setToast(`Leave ${status.toLowerCase()} & employee notified via SMTP`);
       }
       setTimeout(() => setToast(""), 3500);
-      loadLeaves();
+      invalidateCache("leaves:");
+      invalidateCache("dashboard:");
+      invalidateCache("nav:");
+      loadLeaves(true);
     }
   };
 

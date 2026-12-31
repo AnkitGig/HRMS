@@ -3,6 +3,13 @@
 import React, { useEffect, useState } from "react";
 import AppShell, { CurrentUser } from "@/components/AppShell";
 import { CalendarCheck, LogIn, LogOut, Clock4, X } from "lucide-react";
+import {
+  getCached,
+  getSharedMe,
+  invalidateCache,
+  isCacheFresh,
+  setCached,
+} from "@/lib/clientCache";
 
 interface AttendanceRecord {
   _id: string;
@@ -39,10 +46,16 @@ function getDateBounds() {
 }
 
 export default function AttendancePage() {
-  const [user, setUser] = useState<CurrentUser | null>(null);
-  const [records, setRecords] = useState<AttendanceRecord[]>([]);
-  const [corrections, setCorrections] = useState<CorrectionRequest[]>([]);
+  const [user, setUser] = useState<CurrentUser | null>(() =>
+    getCached<CurrentUser>("auth:me") ?? null
+  );
   const [dateFilter, setDateFilter] = useState("");
+  const [records, setRecords] = useState<AttendanceRecord[]>(() =>
+    getCached<AttendanceRecord[]>("attendance:logs:") ?? []
+  );
+  const [corrections, setCorrections] = useState<CorrectionRequest[]>(() =>
+    getCached<CorrectionRequest[]>("attendance:corrections") ?? []
+  );
   const [activeTab, setActiveTab] = useState<"logs" | "corrections">("logs");
   const [toast, setToast] = useState("");
 
@@ -62,25 +75,36 @@ export default function AttendancePage() {
     setTimeout(() => setToast(""), 3000);
   };
 
-  const loadData = async () => {
+  const loadData = async (force = false) => {
+    const logsKey = `attendance:logs:${dateFilter}`;
+    const corrKey = "attendance:corrections";
+    const cachedLogs = getCached<AttendanceRecord[]>(logsKey);
+    if (cachedLogs) setRecords(cachedLogs);
+
+    const meUser = await getSharedMe<CurrentUser>();
+    if (meUser) setUser(meUser);
+
+    if (!force && isCacheFresh(logsKey, 20_000) && isCacheFresh(corrKey, 20_000)) {
+      return;
+    }
+
     const attUrl = dateFilter ? `/api/attendance?date=${dateFilter}` : "/api/attendance";
-    const [meRes, attRes, corrRes] = await Promise.all([
-      fetch("/api/auth/me"),
+    const [attRes, corrRes] = await Promise.all([
       fetch(attUrl),
       fetch("/api/attendance/corrections"),
     ]);
 
-    if (meRes.ok) {
-      const meData = await meRes.json();
-      setUser(meData.user);
-    }
     if (attRes.ok) {
       const data = await attRes.json();
-      setRecords(data.records || []);
+      const nextLogs = data.records || [];
+      setRecords(nextLogs);
+      setCached(logsKey, nextLogs);
     }
     if (corrRes.ok) {
       const data = await corrRes.json();
-      setCorrections(data.corrections || []);
+      const nextCorr = data.corrections || [];
+      setCorrections(nextCorr);
+      setCached(corrKey, nextCorr);
     }
   };
 
@@ -96,7 +120,8 @@ export default function AttendancePage() {
     });
     if (res.ok) {
       showToast(action === "check-in" ? "Checked in!" : "Checked out!");
-      loadData();
+      invalidateCache("dashboard:");
+      loadData(true);
     }
   };
 
@@ -132,7 +157,7 @@ export default function AttendancePage() {
       setShowModal(false);
       setActiveTab("corrections");
       showToast("Attendance correction request submitted!");
-      loadData();
+      loadData(true);
     } finally {
       setSubmitting(false);
     }
@@ -146,7 +171,8 @@ export default function AttendancePage() {
     });
     if (res.ok) {
       showToast(`Correction request ${status.toLowerCase()}!`);
-      loadData();
+      invalidateCache("dashboard:");
+      loadData(true);
     }
   };
 

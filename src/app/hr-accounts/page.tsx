@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import AppShell from "@/components/AppShell";
 import { UserCheck, Eye } from "lucide-react";
+import { getCached, isCacheFresh, setCached } from "@/lib/clientCache";
 
 interface HrUser {
   _id: string;
@@ -17,14 +18,20 @@ interface HrUser {
 }
 
 export default function HrAccountsPage() {
-  const [accounts, setAccounts] = useState<HrUser[]>([]);
+  const cacheKey = "hr:accounts";
+  const [accounts, setAccounts] = useState<HrUser[]>(() =>
+    getCached<HrUser[]>(cacheKey) ?? []
+  );
 
   useEffect(() => {
+    if (isCacheFresh(cacheKey, 30_000)) return;
     Promise.all([
       fetch("/api/employees?role=Admin&limit=50").then((r) => r.json()),
       fetch("/api/employees?role=HR&limit=50").then((r) => r.json()),
     ]).then(([admins, hrs]) => {
-      setAccounts([...(admins.employees || []), ...(hrs.employees || [])]);
+      const list = [...(admins.employees || []), ...(hrs.employees || [])];
+      setAccounts(list);
+      setCached(cacheKey, list);
     });
   }, []);
 

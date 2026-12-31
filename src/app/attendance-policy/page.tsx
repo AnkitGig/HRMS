@@ -3,22 +3,34 @@
 import React, { useEffect, useState } from "react";
 import AppShell from "@/components/AppShell";
 import { FileCheck2 } from "lucide-react";
+import { getCached, isCacheFresh, setCached } from "@/lib/clientCache";
+
+const DEFAULT_POLICY = {
+  workHoursPerDay: 9,
+  gracePeriodMinutes: 15,
+  halfDayThresholdHours: 4.5,
+  allowSelfCheckIn: true,
+};
 
 export default function AttendancePolicyPage() {
-  const [policy, setPolicy] = useState({
-    workHoursPerDay: 9,
-    gracePeriodMinutes: 15,
-    halfDayThresholdHours: 4.5,
-    allowSelfCheckIn: true,
-  });
+  const cacheKey = "settings:attendance_policy";
+  const [policy, setPolicy] = useState(() => ({
+    ...DEFAULT_POLICY,
+    ...(getCached<Partial<typeof DEFAULT_POLICY>>(cacheKey) ?? {}),
+  }));
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
+    if (isCacheFresh(cacheKey, 60_000)) return;
     fetch("/api/settings?key=attendance_policy")
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (d?.data && Object.keys(d.data).length > 0) {
-          setPolicy((prev) => ({ ...prev, ...d.data }));
+          setPolicy((prev) => {
+            const next = { ...prev, ...d.data };
+            setCached(cacheKey, next);
+            return next;
+          });
         }
       });
   }, []);
@@ -31,6 +43,7 @@ export default function AttendancePolicyPage() {
       body: JSON.stringify({ key: "attendance_policy", data: policy }),
     });
     if (res.ok) {
+      setCached(cacheKey, policy);
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);
     }

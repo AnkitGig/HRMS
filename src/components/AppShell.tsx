@@ -4,6 +4,13 @@ import React, { useEffect, useState, useRef } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  clearAllCache,
+  getCached,
+  getSharedMe,
+  isCacheFresh,
+  setCached,
+} from "@/lib/clientCache";
+import {
   LayoutDashboard,
   Users,
   UserCog,
@@ -65,28 +72,34 @@ export default function AppShell({ children, breadcrumbs = [] }: AppShellProps) 
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    fetch("/api/auth/me")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (data?.user) {
-          cachedUser = data.user;
-          setUser(data.user);
-        } else {
-          cachedUser = null;
-          setUser(null);
-        }
-      })
-      .catch(() => {});
+    getSharedMe<CurrentUser>().then((u) => {
+      if (u) {
+        cachedUser = u;
+        setUser(u);
+      } else {
+        cachedUser = null;
+        setUser(null);
+      }
+    });
 
-    fetch("/api/leaves?status=Pending")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (data?.leaves) {
-          cachedPendingLeaves = data.leaves.length;
-          setPendingLeavesCount(data.leaves.length);
-        }
-      })
-      .catch(() => {});
+    const pendingKey = "nav:pendingLeaves";
+    const cachedCount = getCached<number>(pendingKey);
+    if (cachedCount !== undefined) {
+      cachedPendingLeaves = cachedCount;
+      setPendingLeavesCount(cachedCount);
+    }
+    if (!isCacheFresh(pendingKey, 30_000)) {
+      fetch("/api/leaves?status=Pending")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (data?.leaves) {
+            cachedPendingLeaves = data.leaves.length;
+            setCached(pendingKey, data.leaves.length);
+            setPendingLeavesCount(data.leaves.length);
+          }
+        })
+        .catch(() => {});
+    }
   }, []);
 
   useEffect(() => {
@@ -119,6 +132,7 @@ export default function AppShell({ children, breadcrumbs = [] }: AppShellProps) 
   const handleLogout = async () => {
     cachedUser = null;
     cachedPendingLeaves = 0;
+    clearAllCache();
     await fetch("/api/auth/logout", { method: "POST" });
     router.push("/login");
   };

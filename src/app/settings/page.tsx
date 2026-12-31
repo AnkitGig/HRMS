@@ -3,24 +3,36 @@
 import React, { useEffect, useState } from "react";
 import AppShell from "@/components/AppShell";
 import { Settings } from "lucide-react";
+import { getCached, isCacheFresh, setCached } from "@/lib/clientCache";
+
+const DEFAULT_COMPANY = {
+  companyName: "HRMS Enterprise Pvt. Ltd.",
+  companyEmail: "hr@company.com",
+  phone: "+91 731 400 1234",
+  address: "Vijay Nagar, Indore, Madhya Pradesh",
+  currency: "INR (₹)",
+  timezone: "Asia/Kolkata",
+};
 
 export default function SettingsPage() {
-  const [company, setCompany] = useState({
-    companyName: "HRMS Enterprise Pvt. Ltd.",
-    companyEmail: "hr@company.com",
-    phone: "+91 731 400 1234",
-    address: "Vijay Nagar, Indore, Madhya Pradesh",
-    currency: "INR (₹)",
-    timezone: "Asia/Kolkata",
-  });
+  const cacheKey = "settings:company";
+  const [company, setCompany] = useState(() => ({
+    ...DEFAULT_COMPANY,
+    ...(getCached<Partial<typeof DEFAULT_COMPANY>>(cacheKey) ?? {}),
+  }));
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
+    if (isCacheFresh(cacheKey, 60_000)) return;
     fetch("/api/settings?key=company")
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (d?.data && Object.keys(d.data).length > 0) {
-          setCompany((prev) => ({ ...prev, ...d.data }));
+          setCompany((prev) => {
+            const next = { ...prev, ...d.data };
+            setCached(cacheKey, next);
+            return next;
+          });
         }
       });
   }, []);
@@ -33,6 +45,7 @@ export default function SettingsPage() {
       body: JSON.stringify({ key: "company", data: company }),
     });
     if (res.ok) {
+      setCached(cacheKey, company);
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);
     }

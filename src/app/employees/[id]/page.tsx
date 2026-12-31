@@ -4,6 +4,7 @@ import React, { useEffect, useState, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import AppShell from "@/components/AppShell";
 import { downloadEmployeeProfilePdf, downloadPayslipPdf } from "@/lib/pdf";
+import { getCached, isCacheFresh, setCached } from "@/lib/clientCache";
 import {
   ArrowLeft,
   Pencil,
@@ -137,10 +138,26 @@ interface AttendanceItem {
 export default function EmployeeDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
-  const [employee, setEmployee] = useState<EmployeeDetail | null>(null);
-  const [leaves, setLeaves] = useState<LeaveItem[]>([]);
-  const [payslips, setPayslips] = useState<PayslipItem[]>([]);
-  const [attendance, setAttendance] = useState<AttendanceItem[]>([]);
+  const empCacheKey = params?.id ? `employee:detail:${params.id}` : "";
+  const cachedDetail = empCacheKey
+    ? getCached<{
+        employee: EmployeeDetail;
+        leaves: LeaveItem[];
+        payslips: PayslipItem[];
+        attendance: AttendanceItem[];
+      }>(empCacheKey)
+    : undefined;
+
+  const [employee, setEmployee] = useState<EmployeeDetail | null>(
+    cachedDetail?.employee ?? null
+  );
+  const [leaves, setLeaves] = useState<LeaveItem[]>(cachedDetail?.leaves ?? []);
+  const [payslips, setPayslips] = useState<PayslipItem[]>(
+    cachedDetail?.payslips ?? []
+  );
+  const [attendance, setAttendance] = useState<AttendanceItem[]>(
+    cachedDetail?.attendance ?? []
+  );
   const [activeTab, setActiveTab] = useState<
     "Overview" | "Attendance" | "Leaves" | "Salary" | "Documents" | "Personal Info" | "Assets" | "Activity Logs"
   >("Leaves");
@@ -167,23 +184,54 @@ export default function EmployeeDetailPage() {
   const [uploading, setUploading] = useState(false);
 
   // Personal Info Form
-  const [personalForm, setPersonalForm] = useState<Record<string, string>>({});
+  const [personalForm, setPersonalForm] = useState<Record<string, string>>(
+    () => (cachedDetail?.employee?.personalInfo as Record<string, string>) || {}
+  );
 
-  const loadData = useCallback(async () => {
-    if (!params?.id) return;
-    const res = await fetch(`/api/employees/${params.id}`);
-    if (res.ok) {
-      const data = await res.json();
-      setEmployee(data.employee);
-      setLeaves(data.leaves || []);
-      setPayslips(data.payslips || []);
-      setAttendance(data.attendance || []);
-      setPersonalForm(data.employee.personalInfo || {});
-      if (data.payslips?.length) {
-        setSelectedPayslip(data.payslips[0]);
+  const loadData = useCallback(
+    async (force = false) => {
+      if (!params?.id) return;
+      const key = `employee:detail:${params.id}`;
+      const cached = getCached<{
+        employee: EmployeeDetail;
+        leaves: LeaveItem[];
+        payslips: PayslipItem[];
+        attendance: AttendanceItem[];
+      }>(key);
+      if (cached) {
+        setEmployee(cached.employee);
+        setLeaves(cached.leaves);
+        setPayslips(cached.payslips);
+        setAttendance(cached.attendance);
+        setPersonalForm(cached.employee.personalInfo || {});
+        if (cached.payslips?.length) {
+          setSelectedPayslip(cached.payslips[0]);
+        }
       }
-    }
-  }, [params?.id]);
+
+      if (!force && isCacheFresh(key, 20_000)) return;
+
+      const res = await fetch(`/api/employees/${params.id}`);
+      if (res.ok) {
+        const data = await res.json();
+        setEmployee(data.employee);
+        setLeaves(data.leaves || []);
+        setPayslips(data.payslips || []);
+        setAttendance(data.attendance || []);
+        setPersonalForm(data.employee.personalInfo || {});
+        if (data.payslips?.length) {
+          setSelectedPayslip(data.payslips[0]);
+        }
+        setCached(key, {
+          employee: data.employee,
+          leaves: data.leaves || [],
+          payslips: data.payslips || [],
+          attendance: data.attendance || [],
+        });
+      }
+    },
+    [params?.id]
+  );
 
   useEffect(() => {
     loadData();

@@ -4,6 +4,12 @@ import React, { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import AppShell from "@/components/AppShell";
 import {
+  getCached,
+  invalidateCache,
+  isCacheFresh,
+  setCached,
+} from "@/lib/clientCache";
+import {
   Users,
   CheckCircle2,
   Clock,
@@ -42,16 +48,39 @@ interface EmployeeItem {
   role: "Admin" | "HR" | "Employee";
 }
 
+interface EmployeesCache {
+  employees: EmployeeItem[];
+  stats: {
+    totalEmployees: number;
+    activeEmployees: number;
+    probationEmployees: number;
+    departmentCount: number;
+  };
+  totalPages: number;
+  totalRecords: number;
+}
+
+const DEFAULT_EMP_STATS = {
+  totalEmployees: 0,
+  activeEmployees: 0,
+  probationEmployees: 0,
+  departmentCount: 0,
+};
+
 export default function EmployeesPage() {
-  const [employees, setEmployees] = useState<EmployeeItem[]>([]);
-  const [stats, setStats] = useState({
-    totalEmployees: 0,
-    activeEmployees: 0,
-    probationEmployees: 0,
-    departmentCount: 0,
-  });
-  const [departments, setDepartments] = useState<string[]>([]);
-  const [shifts, setShifts] = useState<string[]>([]);
+  const initialCache = getCached<EmployeesCache>(
+    "employees:list:search=&department=All&status=All&shift=All&page=1&limit=10"
+  );
+  const [employees, setEmployees] = useState<EmployeeItem[]>(
+    initialCache?.employees ?? []
+  );
+  const [stats, setStats] = useState(initialCache?.stats ?? DEFAULT_EMP_STATS);
+  const [departments, setDepartments] = useState<string[]>(() =>
+    getCached<string[]>("employees:departments") ?? []
+  );
+  const [shifts, setShifts] = useState<string[]>(() =>
+    getCached<string[]>("employees:shifts") ?? []
+  );
 
   const [search, setSearch] = useState("");
   const [departmentFilter, setDepartmentFilter] = useState("All");
@@ -59,9 +88,9 @@ export default function EmployeesPage() {
   const [shiftFilter, setShiftFilter] = useState("All");
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
-  const [totalPages, setTotalPages] = useState(1);
-  const [totalRecords, setTotalRecords] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const [totalPages, setTotalPages] = useState(initialCache?.totalPages ?? 1);
+  const [totalRecords, setTotalRecords] = useState(initialCache?.totalRecords ?? 0);
+  const [loading, setLoading] = useState(!initialCache);
 
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingEmployee, setEditingEmployee] = useState<EmployeeItem | null>(null);
@@ -87,42 +116,78 @@ export default function EmployeesPage() {
     avatarPublicId: "",
   });
 
-  const fetchEmployees = useCallback(async () => {
-    setLoading(true);
-    const params = new URLSearchParams({
-      search,
-      department: departmentFilter,
-      status: statusFilter,
-      shift: shiftFilter,
-      page: String(page),
-      limit: String(limit),
-    });
-    const res = await fetch(`/api/employees?${params.toString()}`);
-    if (res.ok) {
-      const data = await res.json();
-      setEmployees(data.employees || []);
-      setStats(data.stats || {});
-      setTotalPages(data.pagination?.totalPages || 1);
-      setTotalRecords(data.pagination?.total || 0);
-    }
-    setLoading(false);
-  }, [search, departmentFilter, statusFilter, shiftFilter, page, limit]);
+  const fetchEmployees = useCallback(
+    async (force = false) => {
+      const params = new URLSearchParams({
+        search,
+        department: departmentFilter,
+        status: statusFilter,
+        shift: shiftFilter,
+        page: String(page),
+        limit: String(limit),
+      });
+      const qs = params.toString();
+      const cacheKey = `employees:list:${qs}`;
+      const cached = getCached<EmployeesCache>(cacheKey);
+      if (cached) {
+        setEmployees(cached.employees);
+        setStats(cached.stats);
+        setTotalPages(cached.totalPages);
+        setTotalRecords(cached.totalRecords);
+        setLoading(false);
+      } else {
+        setLoading(true);
+      }
+
+      if (!force && isCacheFresh(cacheKey, 20_000)) return;
+
+      const res = await fetch(`/api/employees?${qs}`);
+      if (res.ok) {
+        const data = await res.json();
+        const next: EmployeesCache = {
+          employees: data.employees || [],
+          stats: data.stats || DEFAULT_EMP_STATS,
+          totalPages: data.pagination?.totalPages || 1,
+          totalRecords: data.pagination?.total || 0,
+        };
+        setEmployees(next.employees);
+        setStats(next.stats);
+        setTotalPages(next.totalPages);
+        setTotalRecords(next.totalRecords);
+        setCached(cacheKey, next);
+      }
+      setLoading(false);
+    },
+    [search, departmentFilter, statusFilter, shiftFilter, page, limit]
+  );
 
   useEffect(() => {
     fetchEmployees();
   }, [fetchEmployees]);
 
   useEffect(() => {
-    fetch("/api/departments")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (d?.items) setDepartments(d.items.map((x: { name: string }) => x.name));
-      });
-    fetch("/api/shifts")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (d?.items) setShifts(d.items.map((x: { name: string }) => x.name));
-      });
+    if (!isCacheFresh("employees:departments", 60_000)) {
+      fetch("/api/departments")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (d?.items) {
+            const list = d.items.map((x: { name: string }) => x.name);
+            setDepartments(list);
+            setCached("employees:departments", list);
+          }
+        });
+    }
+    if (!isCacheFresh("employees:shifts", 60_000)) {
+      fetch("/api/shifts")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (d?.items) {
+            const list = d.items.map((x: { name: string }) => x.name);
+            setShifts(list);
+            setCached("employees:shifts", list);
+          }
+        });
+    }
   }, []);
 
   const showToastMsg = (msg: string) => {
@@ -204,7 +269,9 @@ export default function EmployeesPage() {
       if (res.ok) {
         showToastMsg("Employee updated successfully");
         setShowAddModal(false);
-        fetchEmployees();
+        invalidateCache("employees:");
+        invalidateCache("dashboard:");
+        fetchEmployees(true);
       }
     } else {
       const res = await fetch("/api/employees", {
@@ -222,7 +289,9 @@ export default function EmployeesPage() {
           showToastMsg("Employee created & welcome email sent via SMTP");
         }
         setShowAddModal(false);
-        fetchEmployees();
+        invalidateCache("employees:");
+        invalidateCache("dashboard:");
+        fetchEmployees(true);
       } else {
         const err = await res.json();
         showToastMsg(err.error || "Failed to create employee");
@@ -236,7 +305,9 @@ export default function EmployeesPage() {
     const res = await fetch(`/api/employees/${id}`, { method: "DELETE" });
     if (res.ok) {
       showToastMsg("Employee deleted");
-      fetchEmployees();
+      invalidateCache("employees:");
+      invalidateCache("dashboard:");
+      fetchEmployees(true);
     }
   };
 
