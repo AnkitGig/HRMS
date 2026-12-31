@@ -33,6 +33,7 @@ import {
   LogOut,
   ShieldCheck,
   UserCheck,
+  IndianRupee,
 } from "lucide-react";
 
 export interface CurrentUser {
@@ -274,6 +275,13 @@ export default function AppShell({ children, breadcrumbs = [] }: AppShellProps) 
 
           {isHr && (
             <>
+              <Link
+                href="/payroll"
+                className={navItemClass(pathname === "/payroll")}
+              >
+                <IndianRupee className="w-4 h-4" />
+                <span>Payroll</span>
+              </Link>
               <Link
                 href="/departments"
                 className={navItemClass(pathname === "/departments")}

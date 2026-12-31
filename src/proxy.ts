@@ -26,6 +26,7 @@ export async function proxy(request: NextRequest) {
 
   // Employees cannot access HR-only admin management routes
   const hrOnlyRoutes = [
+    "/payroll",
     "/hr-accounts",
     "/roles",
     "/departments",
