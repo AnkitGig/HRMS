@@ -34,6 +34,7 @@ import {
   ShieldCheck,
   UserCheck,
   IndianRupee,
+  TrendingUp,
 } from "lucide-react";
 
 export interface CurrentUser {
@@ -273,6 +274,14 @@ export default function AppShell({ children, breadcrumbs = [] }: AppShellProps) 
             <span>Holidays</span>
           </Link>
 
+          <Link
+            href="/performance"
+            className={navItemClass(pathname === "/performance")}
+          >
+            <TrendingUp className="w-4 h-4" />
+            <span>Performance</span>
+          </Link>
+
           {isHr && (
             <>
               <Link
@@ -482,6 +491,13 @@ export default function AppShell({ children, breadcrumbs = [] }: AppShellProps) 
                       My Profile
                     </Link>
                   )}
+                  <Link
+                    href="/performance"
+                    onClick={() => setShowUserMenu(false)}
+                    className="block px-4 py-2 text-sm text-slate-700 hover:bg-slate-50"
+                  >
+                    Performance
+                  </Link>
                   <Link
                     href="/password"
                     onClick={() => setShowUserMenu(false)}
